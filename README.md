@@ -11,7 +11,9 @@ Fake servers are removed in two steps (see `steam-list.py`):
    counts and private addresses. Farms copy the names of real servers, so in a group of copies
    the listing on an address of its own (fewer than 10 listings) is kept as the original.
    Originals, and servers on busy hosting addresses (10+ on one IP or 50+ in one /24), are only
-   kept if they answer the check below.
+   kept if they answer the check below. Clone farms that change each copy's name a little are
+   caught too: the same specific name (colour codes, `[tags]` and digits left out, 10+ letters)
+   on 8+ listings spread over 6+ unrelated networks (/16). A real operator stays in one or two.
 2. Every remaining server is asked for its info and player list, like the game does, and these
    are dropped:
    - **fake players**: 3 or more undeclared players with exactly the same connection time, or
@@ -20,6 +22,14 @@ Fake servers are removed in two steps (see `steam-list.py`):
    - **name switching**: asked again 2 seconds later, the server answers with a different
      server's name (proxies copying other servers). Two such ports on one IP drop every
      server on that IP.
+   - **impossible player count**: more than 32 players (the most a GoldSrc server can have), or
+     more players than slots, in the server's own answer.
+   - **one operator's fake farm**: names built from a fixed template, a country tag, a map and
+     mode, then only stock slogans (`[AT] Dust2 Respawn | Anti-Cheat | Low Ping #9`,
+     `[KR] DUST2 Classic | Since 2009 #8`), on servers that claim 18-30 players but refuse to
+     show the player list.
+   - **busy but hidden in an unlikely country**: 10+ players claimed, the player list refused,
+     in a country with 20 or fewer servers (a full server in Austria or Korea is not likely).
 
    Servers that honestly declare their bots stay in `steam_servers.txt`; the game hides them
    by default ("Hide servers with bots" in the filters).
