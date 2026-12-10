@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    # not in the original repository: its own server publishes the list there about once an hour
+    # not in the original repository: its own server publishes the list there once a day
     if: github.repository != 'v4lstspolicija/cs16-server-list'
     runs-on: ubuntu-latest
     timeout-minutes: 20
