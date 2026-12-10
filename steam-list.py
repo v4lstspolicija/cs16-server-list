@@ -112,14 +112,14 @@ def _info(d):
         name, c = _cstr(d, c)
         for _ in range(3):
             _, c = _cstr(d, c)
-        return {"name": name, "players": d[c + 2], "bots": d[c + 4]}
+        return {"name": name, "players": d[c + 2], "max": d[c + 3], "bots": d[c + 4]}
     if d[4:5] == b"m":
         c = 5
         _, c = _cstr(d, c)
         name, c = _cstr(d, c)
         for _ in range(3):
             _, c = _cstr(d, c)
-        pl = d[c]
+        pl, mx = d[c], d[c + 1]
         c += 6
         mod = d[c]
         c += 1
@@ -127,7 +127,7 @@ def _info(d):
             _, c = _cstr(d, c)
             _, c = _cstr(d, c)
             c += 11
-        return {"name": name, "players": pl, "bots": d[c + 1] if c + 1 < len(d) else 0}
+        return {"name": name, "players": pl, "max": mx, "bots": d[c + 1] if c + 1 < len(d) else 0}
     return None
 
 
@@ -202,7 +202,15 @@ def _letters(n):
     return re.sub(r"[^a-z\u0080-\uffff]", "", re.sub(r"\^\d", "", n.lower()))
 
 
-def probe(addrs):
+# one operator's fake farm (Dec 2026): "[TR] de_dust2 Mix | Low Ping #8", "[KR] DUST2 Classic | Since 2009",
+# "[AT] Dust2 Respawn | Anti-Cheat | Low Ping #9": a country tag, a map + mode, then only stock slogans,
+# 18-30 players claimed and the player list refused, placed in countries that have few real servers
+FARM_SLOGANS = (r"anti-?cheat|low ping|since 20\d\d|no lag|128 tick|top \d+|new players|fast dl|rank|stats|"
+                r"24/7|1000 fps|steam & non-?steam|skins|free vip")
+FARM_TEMPLATE = re.compile(r"^\[[A-Z]{2}\] [A-Za-z0-9_ ]{3,40}?( \| (?:%s))+( #\d{1,2})?$" % FARM_SLOGANS, re.I)
+
+
+def probe(addrs, cc=None):
     """returns {addr: reason} for servers that show fake signs"""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 << 20)
@@ -223,9 +231,23 @@ def probe(addrs):
     probe.names = {"%s:%d" % a: v["name"] for a, v in info1.items()}
 
     bad = {}
+    # how many answering servers each country has: lots of players on a server that hides its
+    # player list in a country with almost no servers (Austria, Korea...) is a fake
+    country = {a: (cc(a[0]) if cc else "") for a in info1}
+    per_cc = collections.Counter(country.values())
     for a, v in info1.items():
         key = "%s:%d" % a
         pl = players.get(a) or []
+        hides = a in asked and a not in players
+        if v["players"] > 32 or (v.get("max") and v["players"] > v["max"]):
+            bad[key] = "impossible player count"
+            continue
+        if FARM_TEMPLATE.match(v["name"].strip()) and a not in players:
+            bad[key] = "fake farm name template, hides players"
+            continue
+        if hides and v["players"] - v["bots"] >= 10 and cc and per_cc[country[a]] <= 20:
+            bad[key] = "busy but hides players, country with few servers"
+            continue
         long_times = [d for _, d in pl if d > 600]
         same = max([sum(1 for y in long_times if abs(x - y) < 0.05) for x in long_times] or [0])
         timed = [d for _, d in pl if 60 < d < 100000]
@@ -411,7 +433,8 @@ def main():
     crowded.update(carried)
     print("%d servers from the previous list were not in Steam's answer: checking them again" % len(carried))
 
-    bad = probe(keep)
+    cc = load_countries()
+    bad = probe(keep, cc)
     for a in crowded:
         if a not in bad and a not in probe.answered:
             bad[a] = "crowded or cloned and didn't answer"
@@ -445,7 +468,6 @@ def main():
     os.replace(out + ".tmp", out)
     # second list: the same servers, only those that answered and have no bots
     # third list: without Russian and Romanian servers
-    cc = load_countries()
     api_name = {s["addr"]: s.get("name", "") for s in servers}
     noruro = [a for a in keep if not looks_ru_ro(probe.names.get(a) or api_name.get(a, ""),
                                                   cc(a.rsplit(":", 1)[0]) if cc else "",
