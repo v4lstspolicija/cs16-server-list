@@ -10,6 +10,9 @@ the query is split into smaller buckets until none is capped. Then these are dro
   - 40+ listings on one IP, 200+ in one /24 (fake farms); smaller crowds (10+ on an IP or
     50+ in a /24: hosting companies, common in AR / KZ / UZ / CN) are kept only if they
     answer our own query and pass the checks below
+  - name-variant clone farms: the same specific name (colour codes, [tags] and digits stripped)
+    on 8+ listings spread across 6+ unrelated /16 networks (these vary each listing slightly to
+    beat the exact name+map+slots rule; a real operator stays in one or two networks)
   - more than 32 slots or more players than slots (impossible on GoldSrc)
   - private / reserved addresses
 Then every remaining server is asked for its info and player list (like the game does) and
@@ -356,12 +359,33 @@ def main():
         group = lone.get(sig(s), [])
         return per_ip[ip(s)] < 10 and len(group) <= 2
 
+    # Fuzzy clone farms: the same specific name (colour codes, [tags] and digits stripped) spread
+    # across many UNRELATED /16 networks is a clone farm that varies each listing's name slightly
+    # to beat the exact name+map+slots rule above. A real operator sits in one or two networks, so
+    # the cross-network span is the tell. Gated on a specific (>=10-letter) key so generic names
+    # ("dust", "public") never trip it; dropped whatever the reported player count.
+    net16 = lambda a: ".".join(a.split(".")[:2])
+    def clusterkey(name):
+        n = re.sub(r"\^\d", "", name or "").lower()            # ^1 colour codes
+        n = re.sub(r"[\[\(\{<][^\]\)\}>]*[\]\)\}>]", " ", n)   # [tags] (clan / country)
+        return re.sub(r"[^a-z]", "", n)                         # letters only (drop digits/punct)
+    cl_members = collections.defaultdict(list)
+    for s in servers:
+        k = clusterkey(s.get("name"))
+        if len(k) >= 10:
+            cl_members[k].append(s)
+    cl_nets = {k: {net16(ip(s)) for s in g} for k, g in cl_members.items()}
+    def wide_cluster(s):
+        k = clusterkey(s.get("name"))
+        return len(k) >= 10 and len(cl_members.get(k, [])) >= 8 and len(cl_nets.get(k, ())) >= 6
+
     why = collections.Counter()
     keep, crowded = [], set()
     for s in servers:
         i, mx, pl = ip(s), s.get("max_players", 0), s.get("players", 0)
         if unroutable(i): why["private/reserved address"] += 1
         elif per_sig[sig(s)] >= 3 and not original(s): why["farm (same name+map+slots on 3+)"] += 1
+        elif wide_cluster(s): why["name clones across 6+ networks"] += 1
         elif per_ip[i] >= 40: why["40+ on one IP"] += 1
         elif per_net[i.rsplit(".", 1)[0]] >= 200: why["200+ in one /24"] += 1
         elif mx > 32 or mx < 1 or pl > mx: why["impossible slots/players"] += 1
@@ -394,6 +418,27 @@ def main():
     for reason in bad.values():
         why[reason] += 1
     keep = [a for a in keep if a not in bad]
+
+    # Carried-over servers skip the pre-probe rules, so a stale list could re-admit a name-variant
+    # clone farm. Re-check the name clusters over everything we keep plus this run's Steam answer,
+    # using the names we just probed for the carried ones, and drop wide clusters (same rule as
+    # above: a specific >=10-letter name on 8+ listings across 6+ /16 networks).
+    allnames = {s["addr"]: (s.get("name") or "") for s in servers}
+    for a, nm in probe.names.items():
+        allnames.setdefault(a, nm)
+    cmemb = collections.defaultdict(set)
+    for a, nm in allnames.items():
+        k = clusterkey(nm)
+        if len(k) >= 10:
+            cmemb[k].add(a)
+    cnet = {k: {net16(a.rsplit(":", 1)[0]) for a in g} for k, g in cmemb.items()}
+    wide_keys = {k for k in cmemb if len(cmemb[k]) >= 8 and len(cnet[k]) >= 6}
+    carried_clones = [a for a in keep if clusterkey(allnames.get(a, "")) in wide_keys]
+    if carried_clones:
+        why["name clones across 6+ networks"] += len(carried_clones)
+        drop = set(carried_clones)
+        keep = [a for a in keep if a not in drop]
+
     with open(out + ".tmp", "w") as f:
         f.write("\n".join(sorted(keep)) + "\n")
     import os
