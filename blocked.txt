@@ -1,2 +1,5 @@
 # servers found fake by hand: IP (all ports) or ip:port; a note after #
 45.15.184.230  # 11.12.2026 Russian CSDM on a Bosnian IP, paid fake player Cs16-MS, YaPB bots reported as 0, name copied by a 14-listing farm
+name: пушки|пушка|гармати|pushki + лазер|lazer  # 16.12.2026 "Пушки + Лазеры" CSDM spam: shows players, turns you away as full; nobody puts the mod in a real server's name
+185.212.128.190  # 16.12.2026 8 servers 29/32 in NL, generated player names all joined within a minute
+135.125.156.196:27025  # 16.12.2026 fake, reported by a player

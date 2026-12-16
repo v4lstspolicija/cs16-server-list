@@ -31,6 +31,11 @@ Fake servers are removed in two steps (see `steam-list.py`):
    - **busy but hidden in an unlikely country**: 10+ players claimed, the player list refused,
      in a country with 20 or fewer servers (a full server in Austria or Korea is not likely).
 
+3. Servers checked by hand and found fake are listed in `blocked.txt`: an IP (all its ports),
+   an `ip:port`, or a name rule such as `name: pushki|пушки + lazer|лазер` (a server whose name
+   has every `+` part, each part any of its `|` words, any case) for spam that moves between
+   addresses.
+
    Servers that honestly declare their bots stay in `steam_servers.txt`; the game hides them
    by default ("Hide servers with bots" in the filters).
 

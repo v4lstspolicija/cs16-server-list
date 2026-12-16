@@ -208,12 +208,19 @@ def _letters(n):
 FARM_SLOGANS = (r"anti-?cheat|low ping|since 20\d\d|no lag|128 tick|top \d+|new players|fast dl|rank|stats|"
                 r"24/7|1000 fps|steam & non-?steam|skins|free vip")
 # servers checked by hand and found fake (an IP = all its ports, or ip:port), one per line, # notes
-def _blocked():
+# "name: a|b + c|d" lines are name rules (like the game's blocked_servers.txt): a server whose name has
+# every '+' part, each part any of its '|' words, any case (Cyrillic too), is blocked wherever it runs
+def _blocked_lines():
     try:
-        return {l.split("#")[0].strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocked.txt"))} - {""}
+        return [l.split("#")[0].strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocked.txt"), encoding="utf-8")]
     except OSError:
-        return set()
-BLOCKED = _blocked()
+        return []
+BLOCKED = {l for l in _blocked_lines() if l and not l.lower().startswith("name:")}
+NAME_RULES = [[[w.strip().lower() for w in part.split("|") if w.strip()] for part in l[5:].split("+")]
+              for l in _blocked_lines() if l.lower().startswith("name:")]
+def name_blocked(name):
+    n = (name or "").lower()
+    return any(all(any(w in n for w in part) for part in rule if part) for rule in NAME_RULES)
 BOOST_PLAYER = re.compile(r"cs16-?ms\b|cs-?boost|boost-?cs|\bonline ?boost", re.I)
 FARM_TEMPLATE = re.compile(r"^\[[A-Z]{2}\] [A-Za-z0-9_ ]{3,40}?( \| (?:%s))+( #\d{1,2})?$" % FARM_SLOGANS, re.I)
 
@@ -250,6 +257,9 @@ def probe(addrs, cc=None):
         hides = a in asked and a not in players
         if v["players"] > 32 or (v.get("max") and v["players"] > v["max"]):
             bad[key] = "impossible player count"
+            continue
+        if name_blocked(v["name"]):
+            bad[key] = "name rule (blocked.txt)"
             continue
         if FARM_TEMPLATE.match(v["name"].strip()) and a not in players:
             bad[key] = "fake farm name template, hides players"
@@ -427,6 +437,7 @@ def main():
         i, mx, pl = ip(s), s.get("max_players", 0), s.get("players", 0)
         if unroutable(i): why["private/reserved address"] += 1
         elif i in BLOCKED or s["addr"] in BLOCKED: why["blocked by hand (blocked.txt)"] += 1
+        elif name_blocked(s.get("name")): why["name rule (blocked.txt)"] += 1
         elif per_sig[sig(s)] >= 3 and not original(s): why["farm (same name+map+slots on 3+)"] += 1
         elif wide_cluster(s): why["name clones across 6+ networks"] += 1
         elif per_ip[i] >= 40: why["40+ on one IP"] += 1
