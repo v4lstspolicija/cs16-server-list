@@ -3,3 +3,11 @@
 name: пушки|пушка|гармати|pushki + лазер|lazer  # 16.12.2026 "Пушки + Лазеры" CSDM spam: shows players, turns you away as full; nobody puts the mod in a real server's name
 185.212.128.190  # 16.12.2026 8 servers 29/32 in NL, generated player names all joined within a minute
 135.125.156.196:27025  # 16.12.2026 fake, reported by a player
+name: meat74  # 17.12.2026 MEAT74.COM network: many servers under different names, involved in server list spam
+37.230.210.5:27015  # 17.12.2026 MEAT74.COM (also caught by the name rule; for older game versions)
+45.136.205.249:27015  # 17.12.2026 MEAT74.COM
+46.174.48.182:27015  # 17.12.2026 MEAT74.COM
+46.174.48.204:27015  # 17.12.2026 MEAT74.COM
+46.174.51.171:27015  # 17.12.2026 MEAT74.COM
+46.174.50.245:27015  # 17.12.2026 MEAT74.COM
+46.174.54.92:27015  # 17.12.2026 MEAT74.COM
