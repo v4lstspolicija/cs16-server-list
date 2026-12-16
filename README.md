@@ -22,6 +22,14 @@ Fake servers are removed in two steps (see `steam-list.py`):
    - **name switching**: asked again 2 seconds later, the server answers with a different
      server's name (proxies copying other servers). Two such ports on one IP drop every
      server on that IP.
+   - **players who all "joined" together long ago**: 10+ players beyond the declared bots, 9 in 10
+     of them joined within one 90-second window, and all of that over 90 minutes ago. A map
+     change makes everyone reconnect, but no map or match lasts 90 minutes with nobody leaving
+     or coming (a farm showed 28 made-up names that all joined 37 hours earlier).
+   - **copied-name farms**: 3+ servers on one IP, every one 85%+ full with no bots, and their
+     names share no word. A real community names its busy servers alike (`FRAGLIMIT.RU #1..#10`);
+     a farm copies a different well-known server's name on each port. Every server on that IP
+     is dropped.
    - **impossible player count**: more than 32 players (the most a GoldSrc server can have), or
      more players than slots, in the server's own answer.
    - **one operator's fake farm**: names built from a fixed template, a country tag, a map and

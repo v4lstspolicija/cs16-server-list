@@ -20,6 +20,9 @@ these are dropped too (a server that doesn't answer is kept):
   - fake players: 3+ undeclared players with the very same connection time, or 4+ (and 90%)
     with whole-second times; real connection times have a random fraction, only bots
     (which servers declare) show whole seconds
+  - players who all "joined" together long ago: 10+ beyond the bots, 9 in 10 within 90 s, over 90 min ago
+  - copied-name farms: 3+ servers on one IP, all 85%+ full, no bots, names sharing no word
+  - name rules in blocked.txt ("name: a|b + c|d"), like the game's blocklist
   - name switching: a second answer 2 s later carries a different server's name (proxies
     copying other servers); 2+ such ports on one IP drop every server on that IP
 
@@ -225,6 +228,28 @@ BOOST_PLAYER = re.compile(r"cs16-?ms\b|cs-?boost|boost-?cs|\bonline ?boost", re.
 FARM_TEMPLATE = re.compile(r"^\[[A-Z]{2}\] [A-Za-z0-9_ ]{3,40}?( \| (?:%s))+( #\d{1,2})?$" % FARM_SLOGANS, re.I)
 
 
+def joined_together(pl, bots):
+    """10+ players beyond the declared bots, 9 in 10 of them "joined" within one 90 s window, and all over
+    90 minutes ago (185.212.128.190, Dec 2026: 28 made-up names like Delta83 / Pixel36, all joined within
+    90 s of each other 37 hours earlier). A map change makes everyone reconnect, so real servers' times
+    bunch up for a while too, but no map or match lasts 90 minutes with nobody leaving or coming.
+    Tried on 382 busy servers: only two such, both fakes"""
+    times = [d for _, d in pl if d > 0]
+    if len(times) - bots < 10:
+        return False
+    bunch = max(sum(1 for y in times if x <= y <= x + 90) for x in times)
+    return bunch * 10 >= len(times) * 9 and min(times) > 5400
+
+
+def names_share_word(names):
+    """does a word of 4+ letters (any alphabet) of the first name appear in every other name?"""
+    if len(names) < 2:
+        return True
+    low = [(n or "").lower() for n in names]
+    words = re.sub(r"[^\w]+", " ", low[0]).split()
+    return any(len(w) >= 4 and all(w in n for n in low[1:]) for w in words)
+
+
 def probe(addrs, cc=None):
     """returns {addr: reason} for servers that show fake signs"""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -281,6 +306,8 @@ def probe(addrs, cc=None):
             bad[key] = "fake players (same connection time)"
         elif whole - v["bots"] >= 4 and whole * 10 >= len(timed) * 9:
             bad[key] = "fake players (whole-second times)"
+        elif joined_together(pl, v["bots"]):
+            bad[key] = "fake players (all joined together long ago)"
         elif a in info2:
             x, y = _letters(v["name"]), _letters(info2[a]["name"])
             common = 0
@@ -288,6 +315,19 @@ def probe(addrs, cc=None):
                 common += 1
             if len(x) >= 6 and len(y) >= 6 and common < 6:
                 bad[key] = "switches to other servers' names"
+    # copied-name farms: 3+ servers on one IP, every one of them 85%+ full with no bots and 16+ slots, and
+    # their names share no word: a real community running several busy servers names them alike
+    # ("FRAGLIMIT.RU #1..#10"); a farm copies a different famous server's name on each port, maps changing
+    # (185.212.128.190, Dec 2026: 8 servers at 29/32 in NL). Every server on that IP is dropped
+    per_host = collections.defaultdict(list)
+    for a, v in info1.items():
+        per_host[a[0]].append(v)
+    for h, vs in per_host.items():
+        if len(vs) >= 3 and all(v.get("max", 0) >= 16 and v["players"] * 100 >= v.get("max", 0) * 85 and v["bots"] <= 0 for v in vs) \
+                and not names_share_word([v["name"] for v in vs]):
+            for a in addrs:
+                if a.rsplit(":", 1)[0] == h and a not in bad:
+                    bad[a] = "copied-name farm (3+ nearly full servers, unrelated names, one IP)"
     # proxy farms: 2+ name-switching ports on one IP -> every server on that IP
     farms = collections.Counter(k.rsplit(":", 1)[0] for k, why in bad.items() if why.startswith("switches"))
     for a in addrs:
